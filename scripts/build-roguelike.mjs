@@ -328,7 +328,7 @@ for (const [tid, d] of Object.entries(table.details)) {
   const t = table.topics[tid];
   const items = Object.values(d.items).filter((i) => i.type === 'RELIC').sort((a, b) => a.sortId - b.sortId);
   const relics = [];
-  // 분대(시작 시 고르는 것)와 토템 효과(밀문의 판)도 같은 버프 표를 쓴다 → kind 로 구분해 같은 목록에 싣는다
+  // 분대(시작 시 고르는 것)와 암호판 효과도 같은 버프 표를 쓴다 → kind 로 구분해 같은 목록에 싣는다
   const bands = Object.values(d.items).filter((i) => i.type === 'BAND').sort((a, b) => a.sortId - b.sortId).map((i) => ({ ...i, kind: 'band' }));
   const totems = Object.values(d.items).filter((i) => i.type === 'TOTEM_EFFECT').map((i) => {
     const parent = d.items[`${tid}_totem_${(i.id.match(/^node_effect_(\w+?_E\d+)_/) || [])[1]}`];
@@ -352,7 +352,7 @@ const out = { meta: { server: 'kr', source: 'ArknightsAssets/ArknightsGamedata',
 await writeFile(join(ROOT, 'data', 'roguelike.json'), JSON.stringify(out));
 const cnt = (k) => topics.reduce((s, t) => s + t.relics.filter((r) => r.kind === k).length, 0);
 const cntFx = (k) => topics.reduce((s, t) => s + t.relics.filter((r) => r.kind === k && r.fx).length, 0);
-console.log(`분대 ${cnt('band')}개 (계산 반영 ${cntFx('band')}개), 토템 효과 ${cnt('totem')}개 (계산 반영 ${cntFx('totem')}개)`);
+console.log(`분대 ${cnt('band')}개 (계산 반영 ${cntFx('band')}개), 암호판 효과 ${cnt('totem')}개 (계산 반영 ${cntFx('totem')}개)`);
 const n = topics.reduce((s, t) => s + t.relics.filter((r) => !r.kind).length, 0);
 const used = topics.reduce((s, t) => s + t.relics.filter((r) => r.fx && !r.kind).length, 0);
 const part = topics.reduce((s, t) => s + t.relics.filter((r) => r.partial && !r.fx && !r.kind).length, 0);

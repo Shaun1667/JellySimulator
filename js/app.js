@@ -8,7 +8,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ENEMY_ICON = (id) => `https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/enemies/${id}.png`;
 const AVATAR = (id) => `https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/${id}.png`;
-// 소장품·토템 그림과 분대 그림은 저장소 안의 폴더가 다르다
+// 소장품·암호판 그림과 분대 그림은 저장소 안의 폴더가 다르다
 const RELIC_ICON = (n) => `https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/${/_band_/.test(n) ? `ui/rogueliketopic/topics/${n.match(/^rogue_\d+/)[0]}/init/initreliciconpic` : 'arts/ui/rogueliketopic/itempic'}/${n}.png`;
 const relicImg = (r) => `<span class="ric">${r.img ? `<img src="${RELIC_ICON(r.img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 const PROF = { PIONEER: '뱅가드', WARRIOR: '가드', TANK: '디펜더', SNIPER: '스나이퍼', CASTER: '캐스터', MEDIC: '메딕', SUPPORT: '서포터', SPECIAL: '스페셜리스트' };
@@ -168,7 +168,7 @@ function renderDiff() {
   }
   $('#diff-sum').textContent = !rules.length ? (diffs.length ? '난이도를 고르면 그 단계까지 쌓인 변경점이 아래에 나옵니다.' : '') : parts.length ? `허수아비·적에 적용: ${parts.join(' · ')}` : '이 난이도까지는 DPS 계산에 영향을 주는 변경점이 없습니다.';
 }
-const KIND = { relic: '소장품', band: '분대', totem: '토템' };
+const KIND = { relic: '소장품', band: '분대', totem: '암호판' };
 const kindOf = (r) => r.kind || 'relic';
 const relicMark = (r) => (r.kind ? `<span class="kind">${KIND[r.kind]}</span>` : `<i class="rar ${r.rarity}"></i>`);
 const relicBadges = (r) => (r.fx ? '' : '<span class="badge">DPS 영향 없음</span>')
