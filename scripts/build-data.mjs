@@ -20,7 +20,7 @@ const SOURCES = {
   range_table: `${BASE}/excel/range_table.json`,
   enemy_database: `${BASE}/levels/enemydata/enemy_database.json`,
 };
-// 미래시: 중국 서버에만 있는 오퍼레이터. 수치는 중국 서버 데이터, 한글 이름·설명은 data/future-ko.json (terra-archive.net 의 비공식 번역)
+// 미래시: 중국 서버에만 있는 오퍼레이터. 수치는 중국 서버 데이터, 한글은 테라 아카이브의 공개 번역 사전 (아래 loadDict)
 const CN_BASE = BASE.replace(`/${SERVER}/`, '/cn/');
 for (const k of ['character_table', 'skill_table', 'uniequip_table', 'battle_equip_table', 'range_table']) SOURCES[`cn/${k}`] = `${CN_BASE}/excel/${k}.json`;
 const fresh = process.argv.includes('--fresh');
@@ -40,6 +40,39 @@ async function load(name) {
   }
   return JSON.parse(await readFile(file, 'utf8'));
 }
+
+// 테라 아카이브(terra-archive.net)의 중국어→한국어 공개 번역 사전. 출처를 밝히면 자유롭게 쓸 수 있다.
+// 안내대로 manifest 의 해시가 바뀐 파일만 다시 받는다. 서버에 묻는 것은 --fresh 이거나 받아 둔 사전이 없을 때뿐이다.
+const DICT_MANIFEST = 'https://files.terra-archive.net/assets/tl/manifest.json';
+const DICT_FILES = ['op.json', 'autochess-kits.json']; // 앞의 파일이 우선
+async function loadDict() {
+  const dir = join(RAW, 'tl'), stamp = join(dir, 'hash.json');
+  await mkdir(dir, { recursive: true });
+  let hashes = {};
+  try { hashes = JSON.parse(await readFile(stamp, 'utf8')); } catch { /* 처음 받는 경우 */ }
+  if (fresh || DICT_FILES.some((f) => !hashes[f])) {
+    const get = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`번역 사전 ${url}: HTTP ${res.status}`); return res.text(); };
+    const { files } = JSON.parse(await get(DICT_MANIFEST));
+    for (const name of DICT_FILES) {
+      const m = files.find((x) => x.file === name);
+      if (!m) throw new Error(`번역 사전 목록에 ${name} 이 없습니다`);
+      if (hashes[name] === m.hash) continue;
+      console.log(`내려받는 중: 번역 사전 ${name}`);
+      await writeFile(join(dir, name), await get(m.url));
+      hashes[name] = m.hash;
+      await writeFile(stamp, JSON.stringify(hashes));
+    }
+  }
+  const dict = new Map();
+  for (const name of DICT_FILES) for (const [cn, v] of Object.entries(JSON.parse(await readFile(join(dir, name), 'utf8')))) {
+    const k = dictKey(cn);
+    if (v.ko && !dict.has(k)) dict.set(k, v.ko);
+  }
+  return dict;
+}
+// 사전의 키는 중국어 원문이지만 파일에 따라 서식 태그가 있거나 없으므로 떼고 견준다
+const dictKey = (s) => s.replace(/<[@$][^>]*>|<\/>/g, '').replace(/\\n|\r\n/g, '\n').trim();
+const isKo = (s) => /[가-힣]/.test(s || '');
 
 // 게임 데이터는 빈 배열이 {} 로 나오기도 한다.
 const arr = (x) => (Array.isArray(x) ? x : x ? Object.values(x) : []);
@@ -89,13 +122,14 @@ const [chars, skills, uniequip, battleEquip, handbook, rangeTable, enemyDb, cnCh
 })();
 
 // ── 오퍼레이터 ───────────────────────────────────────────────────────────────
-function modulesOf(uniequip, battleEquip) {
+// T: 글을 번역하는 함수 (한국 서버 데이터는 그대로)
+function modulesOf(uniequip, battleEquip, T) {
 const modulesByChar = {};
 for (const eq of Object.values(uniequip.equipDict)) {
   if (eq.type === 'INITIAL' || !battleEquip[eq.uniEquipId]) continue;
   (modulesByChar[eq.charId] ??= []).push({
     id: eq.uniEquipId,
-    name: eq.uniEquipName,
+    name: T(eq.uniEquipName),
     type: `${eq.typeName1}${eq.typeName2 ? '-' + eq.typeName2 : ''}`,
     icon: String(eq.typeIcon || '').toLowerCase(), // 특성 강화 종류 (예: lor-x)
     levels: battleEquip[eq.uniEquipId].phases.map((p) => {
@@ -106,12 +140,12 @@ for (const eq of Object.values(uniequip.equipDict)) {
         for (const c of arr(part.overrideTraitDataBundle?.candidates)) {
           const bb = bbToObj(c.blackboard);
           if (!Object.keys(bb).length) continue;
-          trait.push({ pot: c.requiredPotentialRank || 0, desc: render(c.additionalDescription || c.overrideDescripton || '', bb), bb });
+          trait.push({ pot: c.requiredPotentialRank || 0, desc: render(T(c.additionalDescription || c.overrideDescripton || ''), bb), bb });
         }
         for (const c of arr(part.addOrOverrideTalentDataBundle?.candidates)) {
           if (c.isHideTalent || !c.name || c.talentIndex < 0) continue;
           const bb = bbToObj(c.blackboard);
-          talents.push({ ti: c.talentIndex, pot: c.requiredPotentialRank || 0, name: c.name, desc: render(c.upgradeDescription || c.description || '', bb), bb });
+          talents.push({ ti: c.talentIndex, pot: c.requiredPotentialRank || 0, name: T(c.name), desc: render(T(c.upgradeDescription || c.description || ''), bb), bb });
         }
       }
       return { hp: b.max_hp || 0, atk: b.atk || 0, def: b.def || 0, res: b.magic_resistance || 0, aspd: b.attack_speed || 0, trait, talents };
@@ -121,32 +155,33 @@ for (const eq of Object.values(uniequip.equipDict)) {
 return modulesByChar;
 }
 
-// 미래시 오퍼의 중국어 글자를 한글 번역으로 바꾼다 (수치는 그대로)
+// 공개 사전에 없어 중국어로 남은 글만 data/future-ko.json 으로 채운다 (수치는 그대로)
 function applyKo(op, ko) {
   op.future = true;
-  op.name = ko.name; op.subName = ko.subProfession || op.subName; op.trait = ko.trait || op.trait;
-  op.pots.forEach((p, i) => { p.desc = ko.potentials[i]?.description ?? p.desc; });
+  const gap = (o, key, text) => { if (!isKo(o[key]) && text) o[key] = text; };
+  // 계산 표가 이름을 열쇠로 쓰므로, 사전의 이름이 바뀌어도 여기 적힌 이름을 쓴다
+  if (isKo(op.name) && op.name !== ko.name) console.warn(`이름이 사전과 다릅니다: ${op.id} ${ko.name} (사전: ${op.name})`);
+  op.name = ko.name;
+  gap(op, 'subName', ko.subProfession); gap(op, 'trait', ko.trait);
+  op.pots.forEach((p, i) => gap(p, 'desc', ko.potentials?.[i]));
   for (const s of op.skills) {
-    const k = ko.skills.find((x) => x.id === s.id), T = ko.tpl[s.id];
-    if (k) { s.name = k.name; s.desc = k.description; }
-    // d: 레벨별로 값이 채워진 설명 (없으면 최고 레벨 기준 설명 하나)
-    if (T) s.levels.forEach((l, i) => { if (T.v[i]) l.d = T.tpl.replace(/\{(\d+)\}/g, (m, n) => T.v[i][n] ?? m); });
-  }
-  op.talents.forEach((cands, n) => cands.forEach((x) => { x.name = ko.talents[n]?.name ?? x.name; x.desc = ko.talents[n]?.description ?? x.desc; }));
-  for (const m of op.modules) {
-    const k = ko.modules.find((x) => x.id === m.id);
+    const k = ko.skills?.[s.id];
     if (!k) continue;
-    m.name = k.name;
+    gap(s, 'name', k.name); gap(s, 'desc', k.desc);
+    // d: 레벨별로 값이 채워진 설명 (없으면 최고 레벨 기준 설명 하나)
+    if (k.tpl) s.levels.forEach((l, i) => { if (!l.d && k.tpl.v[i]) l.d = k.tpl.tpl.replace(/\{(\d+)\}/g, (m, n) => k.tpl.v[i][n] ?? m); });
+  }
+  op.talents.forEach((cands, n) => cands.forEach((x) => { gap(x, 'name', ko.talents?.[n]?.name); gap(x, 'desc', ko.talents?.[n]?.desc); }));
+  for (const m of op.modules) {
+    const k = ko.modules?.[m.id];
+    gap(m, 'name', k?.name);
     m.levels.forEach((l, i) => {
-      const eff = k.levels[i]?.effects || [];
-      l.trait.forEach((t) => { t.desc = eff[0] ?? t.desc; });
-      l.talents.forEach((t) => { t.name = op.talents.find((c) => c[0].ti === t.ti)?.[0].name ?? t.name; t.desc = eff.at(-1) ?? t.desc; });
+      const eff = k?.levels[i] || [];
+      l.trait.forEach((t) => gap(t, 'desc', eff[0]));
+      l.talents.forEach((t) => { gap(t, 'name', op.talents.find((c) => c[0].ti === t.ti)?.[0].name); gap(t, 'desc', eff.at(-1)); });
     });
   }
-  for (const t of op.tokens || []) {
-    const k = ko.summons.find((x) => x.id === t.id);
-    if (k) { t.name = k.name; t.desc = k.trait || t.desc; }
-  }
+  for (const t of op.tokens || []) { const k = ko.summons?.[t.id]; gap(t, 'name', k?.name); gap(t, 'desc', k?.trait); }
 }
 
 // 특성 설명만으로는 알 수 없는 기본 대미지 유형 (탈룰라: 제1재능으로 공격이 마법 대미지)
@@ -155,8 +190,8 @@ const DMG_FIX = { char_4247_oxi: 'arts' };
 const TOKEN_SKIP = new Set(['token_10035_wisdel_wward', 'token_10039_ulpia_block', 'token_10030_mlyss_wtrman']);
 // 함정술사의 함정: 스스로 공격하지 않지만 발동 대미지를 계산한다. 값은 발동 범위 (없으면 맞닿은 칸)
 const TRAPS = { token_10025_doroth_recttp: 'x-4', token_10064_wang_stone1: 'x-4', token_10044_wulfen_mine: 'x-4', token_10033_ela_grzmot: 'x-4', token_10013_robin_mine: null, token_10016_rfrost_mine: null };
-function buildOps(chars, skills, uniequip, battleEquip, want = () => true, KO = {}) {
-const modulesByChar = modulesOf(uniequip, battleEquip);
+function buildOps(chars, skills, uniequip, battleEquip, want = () => true, KO = {}, T = (s) => s) {
+const modulesByChar = modulesOf(uniequip, battleEquip, T);
 const operators = [];
 for (const [id, c] of Object.entries(chars)) {
   if (!id.startsWith('char_') || c.isNotObtainable || !arr(c.phases).length || !want(id)) continue;
@@ -164,15 +199,15 @@ for (const [id, c] of Object.entries(chars)) {
   const sub = uniequip.subProfDict[c.subProfessionId];
   const op = {
     id,
-    name: c.name,
+    name: T(c.name),
     en: c.appellation,
     rarity: rarityNum(c.rarity),
     prof: c.profession,
     sub: c.subProfessionId,
-    subName: sub?.subProfessionName || c.subProfessionId,
+    subName: (ko && koSub[c.subProfessionId]?.subProfessionName) || T(sub?.subProfessionName || c.subProfessionId),
     pos: c.position,
-    trait: render(c.description, bbToObj(arr(c.trait?.candidates).at(-1)?.blackboard)),
-    dmg: DMG_FIX[id] || guessDamageType(ko ? { ...c, description: ko.trait } : c),
+    trait: render(T(c.description), bbToObj(arr(c.trait?.candidates).at(-1)?.blackboard)),
+    dmg: DMG_FIX[id] || guessDamageType(ko ? { ...c, description: T(c.description) + (ko.trait || '') } : c),
     traitBB: arr(c.trait?.candidates).map((x) => ({ e: phaseNum(x.unlockCondition?.phase), bb: bbToObj(x.blackboard) })).filter((x) => Object.keys(x.bb).length),
     phases: arr(c.phases).map((p) => ({
       max: p.maxLevel,
@@ -184,7 +219,7 @@ for (const [id, c] of Object.entries(chars)) {
     pots: arr(c.potentialRanks).map((r) => {
       const m = arr(r.buff?.attributes?.attributeModifiers)[0];
       const k = m && ATTR[m.attributeType];
-      return { desc: r.description, ...(k ? { k, v: m.value } : {}) };
+      return { desc: T(r.description), ...(k ? { k, v: m.value } : {}) };
     }),
     skills: [],
     talents: [],
@@ -197,12 +232,12 @@ for (const [id, c] of Object.entries(chars)) {
     const last = levels.at(-1);
     op.skills.push({
       id: s.skillId,
-      name: last.name,
-      desc: last.description || '',
+      name: T(last.name),
+      desc: T(last.description || ''),
       type: last.skillType, // AUTO | MANUAL | PASSIVE
       ammo: last.durationType === 'AMMO',
       spType: last.spData.spType, // INCREASE_WITH_TIME | INCREASE_WHEN_ATTACK | INCREASE_WHEN_TAKEN_DAMAGE | 8(패시브)
-      levels: levels.map((l) => ({ sp: l.spData.spCost, init: l.spData.initSp, dur: round(l.duration), ...(l.rangeId ? { r: l.rangeId } : {}), bb: bbToObj(l.blackboard) })),
+      levels: levels.map((l) => ({ sp: l.spData.spCost, init: l.spData.initSp, dur: round(l.duration), ...(l.rangeId ? { r: l.rangeId } : {}), bb: bbToObj(l.blackboard), ...(ko && isKo(T(l.description || '')) ? { d: render(T(l.description), { ...bbToObj(l.blackboard), duration: l.duration }) } : {}) })),
     });
   }
   for (const [ti, t] of arr(c.talents).entries()) {
@@ -210,7 +245,7 @@ for (const [id, c] of Object.entries(chars)) {
     if (!cands.length) continue;
     op.talents.push(cands.map((x) => {
       const bb = bbToObj(x.blackboard);
-      return { ti, name: x.name, e: phaseNum(x.unlockCondition.phase), lv: x.unlockCondition.level, pot: x.requiredPotentialRank, desc: render(x.description, bb), bb };
+      return { ti, name: T(x.name), e: phaseNum(x.unlockCondition.phase), lv: x.unlockCondition.level, pot: x.requiredPotentialRank, desc: render(T(x.description), bb), bb };
     }));
   }
   // 소환물: 스스로 공격하는 것만 싣는다 (함정·장치·표식류는 공격력이 자리표시 값이다)
@@ -222,11 +257,11 @@ for (const [id, c] of Object.entries(chars)) {
     if (!t || TOKEN_SKIP.has(tid) || !arr(t.phases).length) continue;
     const trap = tid in TRAPS;
     if (!trap && arr(t.phases).at(-1).attributesKeyFrames.at(-1).data.atk <= 130) continue;
-    const text = (t.description || '').replace(/<[^>]*>/g, '');
+    const text = T(t.description || '').replace(/<[^>]*>/g, '');
     // 스킬마다 소환물이 다른 오퍼(링·마젤란 등)는 해당 스킬에서만, 아니면 모든 스킬에서 쓴다
     const only = skillTok.map((k, i) => (k === tid ? i : -1)).filter((i) => i >= 0);
     op.tokens.push({
-      id: tid, name: t.name, pos: t.position, desc: text,
+      id: tid, name: T(t.name), pos: t.position, desc: text,
       dmg: /트루 대미지|真实伤害/.test(text) ? 'true' : /마법 대미지|法术伤害/.test(text) ? 'arts' : 'phys',
       ...(only.length ? { only } : {}), ...(trap ? { trap: true } : {}),
       phases: arr(t.phases).map((p) => ({ max: p.maxLevel, r: TRAPS[tid] || p.rangeId, lo: STAT(p.attributesKeyFrames[0].data), hi: STAT(p.attributesKeyFrames.at(-1).data) })),
@@ -239,8 +274,15 @@ for (const [id, c] of Object.entries(chars)) {
 return operators;
 }
 const KO = JSON.parse(await readFile(join(ROOT, 'data', 'future-ko.json'), 'utf8')).operators;
+const koSub = uniequip.subProfDict; // 세부 직군 이름은 한국 서버의 공식 이름이 있으면 그것을 쓴다
+const dict = await loadDict();
+const T = (s) => (s && dict.get(dictKey(s))) || s;
 const operators = buildOps(chars, skills, uniequip, battleEquip);
-const future = buildOps(cnChars, cnSkills, cnUniequip, cnBattleEquip, (id) => !chars[id] && KO[id], KO);
+const future = buildOps(cnChars, cnSkills, cnUniequip, cnBattleEquip, (id) => !chars[id] && KO[id], KO, T);
+{
+  const left = future.flatMap((o) => [o.name, o.trait, ...o.pots.map((p) => p.desc), ...o.skills.flatMap((k) => [k.name, k.desc]), ...o.talents.flat().flatMap((t) => [t.name, t.desc]), ...o.modules.flatMap((m) => [m.name, ...m.levels.flatMap((l) => [...l.trait, ...l.talents].map((t) => t.desc))]), ...(o.tokens || []).flatMap((t) => [t.name, t.desc])].filter((x) => /[\u4e00-\u9fff]/.test(x) && !isKo(x)).map((x) => `${o.name}: ${x.slice(0, 60)}`));
+  if (left.length) console.warn(`번역이 없는 글 ${left.length}개\n  ${left.join('\n  ')}`);
+}
 operators.push(...future);
 operators.sort((a, b) => b.rarity - a.rarity || a.name.localeCompare(b.name, 'ko'));
 

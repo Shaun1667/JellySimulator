@@ -532,7 +532,7 @@ function cardHTML(cfg) {
   <div class="card-head">
     <img class="avatar" src="${AVATAR(op.id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
     <div class="card-title">
-      <strong>${esc(op.name)}</strong> <span class="stars" style="color:var(--r${op.rarity})">${'★'.repeat(op.rarity)}</span>${op.future ? '<span class="badge warn" title="중국 서버 선행 오퍼레이터입니다. 수치는 중국 서버 데이터, 글은 비공식 번역입니다. 스킬 효과는 설명문을 읽고 옮긴 것이며 다른 계산기와 대조하지 못했습니다">미래시</span>' : ''}
+      <strong>${esc(op.name)}</strong> <span class="stars" style="color:var(--r${op.rarity})">${'★'.repeat(op.rarity)}</span>${op.future ? '<span class="badge warn" title="중국 서버 선행 오퍼레이터입니다. 수치는 중국 서버 데이터, 글은 테라 아카이브(terra-archive.net)의 비공식 번역입니다. 스킬 효과는 설명문을 읽고 옮긴 것이며 다른 계산기와 대조하지 못했습니다">미래시</span>' : ''}
       <div class="meta">${PROF[op.prof] || op.prof} · ${esc(op.subName)} · ${esc(op.trait)}</div>
     </div>
     <button class="icon-btn" data-act="locate" title="맵에서 이 오퍼레이터의 공격 범위 보기">범위 보기</button>
