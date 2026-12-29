@@ -1,0 +1,11 @@
+import fs from 'fs';
+import { pathToFileURL } from 'url';
+const [P, name, sk, def = 0, res = 0] = process.argv.slice(2);
+const E = await import(pathToFileURL(`${P}/js/engine.js`).href);
+const ops = JSON.parse(fs.readFileSync(`${P}/data/operators.json`, 'utf8')).operators;
+const ranges = JSON.parse(fs.readFileSync(`${P}/data/ranges.json`, 'utf8')).ranges;
+const op = ops.find((o) => o.name === name); const elite = op.phases.length - 1;
+const cfg = { id: op.id, uid: 'a', elite, level: op.phases[elite].max, pot: 1, trust: 100, skill: Number(sk), skillLv: 10, mod: null, pos: { x: 5, y: 3 }, dir: 0, buff: {} };
+const r = E.simulateAll([{ op, cfg }], { dummies: [{ x: 6, y: 3, def: Number(def), res: Number(res), hp: 0 }], duration: 300, hitsTaken: 1 }, ranges);
+const u = r.units[0]; const pick = (o) => o && Object.fromEntries(Object.entries(o).filter(([k, v]) => ['number', 'string'].includes(typeof v)).map(([k, v]) => [k, typeof v === 'number' ? +v.toFixed(2) : v]));
+console.log(JSON.stringify({ kind: u.kind, dps: u.dps, skillDps: u.skillDps, uptime: u.uptime, off: pick(u.off), on: pick(u.on) }, null, 0));
