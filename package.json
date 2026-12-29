@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/build-data.mjs --fresh",
-    "start": "python -m http.server 5173 --bind 127.0.0.1"
+    "start": "python -m http.server 5173 --bind 127.0.0.1",
+    "build": "node scripts/build-site.mjs"
   }
 }

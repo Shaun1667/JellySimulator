@@ -102,3 +102,15 @@ npm run data       # 게임 데이터를 다시 내려받아 data/*.json 갱신
   - 허수아비의 "무게"(기본 1, 적을 고르면 그 적의 무게)는 안젤리나 더 멜로우 위시의 재능과 홈바운드 2스킬(무게 3 이상 추가 피해)에 쓰입니다. 밀기·당기기·부양 같은 이동 효과는 계산하지 않습니다.
   - 아이기스: 평소 "공중 적만 공격" 제한은 넣지 않았습니다(허수아비를 공격 가능 대상으로 봄).
   - 올가: 정예·보스가 범위에 있을 때의 추가 공격력은 넣지 않았습니다. 코로마루: 배치 직후 참격 6회를 가장 가까운 적에게 1회 넣습니다.
+
+## 배포 (Cloudflare Pages)
+
+주소는 https://jellysimulator.pages.dev 로 준비해 두었습니다(이름은 `wrangler.toml` 의 `name`). `npm run build` 가 사이트에 필요한 파일만 `dist/` 로 모으고, 그 폴더만 배포됩니다.
+
+Cloudflare 화면에서 처음 한 번만 연결하면 됩니다.
+
+1. Workers & Pages → Create → **Pages** → Connect to Git 에서 이 저장소를 고릅니다.
+2. Project name `jellysimulator`, Production branch `main`, Framework preset None, Build command `npm run build`, Build output directory `dist`.
+3. 이후 `main` 에 올릴 때마다 자동으로 다시 배포됩니다.
+
+게임 데이터는 배포할 때 새로 받지 않습니다. 갱신하려면 `npm run data` 를 돌리고 바뀐 `data/*.json` 을 커밋하세요.
