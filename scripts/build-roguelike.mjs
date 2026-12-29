@@ -305,7 +305,25 @@ function difficultiesOf(tid) {
     .map((d) => { const { fx, cond } = parseRule(d.ruleDesc || ''); return { key: d.modeDifficulty[0] + d.grade, mode: d.modeDifficulty, grade: d.grade, name: d.name, rule: d.ruleDesc || '', ...(fx.length ? { fx } : {}), ...(cond ? { cond: true } : {}) }; });
 }
 
+// 그림: ArknightsAssets2 저장소에 있는 파일 이름만 모아 두고, 화면에서 주소를 만든다 (js/app.js 의 RELIC_ICON)
+async function loadIcons() {
+  const file = join(dirname(RAW), 'relic-icons.json');
+  if (!fresh) try { return JSON.parse(await readFile(file, 'utf8')); } catch { /* 처음 받는 경우 */ }
+  const DYN = 'https://api.github.com/repos/ArknightsAssets/ArknightsAssets2/git/trees/cn:assets/dyn/';
+  const dirs = ['arts/ui/rogueliketopic/itempic', ...Object.keys(table.details).map((t) => `ui/rogueliketopic/topics/${t}/init/initreliciconpic`)];
+  const names = (await Promise.all(dirs.map(async (d) => {
+    const res = await fetch(DYN + d);
+    if (!res.ok) throw new Error(`그림 목록 ${d}: HTTP ${res.status}`);
+    return (await res.json()).tree.filter((x) => x.path.endsWith('.png')).map((x) => x.path.slice(0, -4));
+  }))).flat();
+  await writeFile(file, JSON.stringify(names));
+  return names;
+}
+const icons = new Map((await loadIcons()).map((n) => [n.toLowerCase(), n]));
+const iconOf = (id) => id && icons.get(id.toLowerCase());
+
 const topics = [];
+let noIcon = 0;
 for (const [tid, d] of Object.entries(table.details)) {
   const t = table.topics[tid];
   const items = Object.values(d.items).filter((i) => i.type === 'RELIC').sort((a, b) => a.sortId - b.sortId);
@@ -314,11 +332,16 @@ for (const [tid, d] of Object.entries(table.details)) {
   const bands = Object.values(d.items).filter((i) => i.type === 'BAND').sort((a, b) => a.sortId - b.sortId).map((i) => ({ ...i, kind: 'band' }));
   const totems = Object.values(d.items).filter((i) => i.type === 'TOTEM_EFFECT').map((i) => {
     const parent = d.items[`${tid}_totem_${(i.id.match(/^node_effect_(\w+?_E\d+)_/) || [])[1]}`];
-    return { ...i, kind: 'totem', name: parent?.name || i.name, usage: i.usage || i.name };
+    return { ...i, kind: 'totem', iconId: parent?.iconId, name: parent?.name || i.name, usage: i.usage || i.name };
   }).filter((i) => i.usage);
+  // 단계가 오른 분대는 그림이 따로 없어 이름이 같은 분대의 것을 쓴다
+  const bandIcon = Object.fromEntries(bands.filter((i) => iconOf(i.iconId)).reverse().map((i) => [i.name, iconOf(i.iconId)]));
   for (const it of [...items, ...bands, ...totems]) {
     const { r, skipped } = buildRelic(it, d.relics[it.id], d.charBuffData);
     if (it.kind) { r.kind = it.kind; delete r.rarity; }
+    // α·β·γ 등급판(_a·_b·_c)은 원래 소장품의 그림을 쓴다
+    const img = iconOf(it.iconId) || iconOf(it.iconId?.replace(/_[abc]$/, '')) || (it.kind === 'band' && bandIcon[it.name]);
+    if (img) r.img = img; else noIcon++;
     relics.push(r);
     if (report && (r.fx || r.partial)) console.log(`${tid} ${r.name} | ${r.usage.replace(/\n/g, ' ')}\n    → ${JSON.stringify(r.fx || [])}${r.stack ? ` stack${JSON.stringify(r.stack)}` : ''}${r.cond ? ' COND' : ''}${r.partial ? ' PARTIAL' : ''}${skipped.length ? `  (skip: ${skipped.join(', ')})` : ''}`);
   }

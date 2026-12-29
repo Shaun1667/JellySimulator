@@ -8,6 +8,9 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ENEMY_ICON = (id) => `https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/arts/enemies/${id}.png`;
 const AVATAR = (id) => `https://raw.githubusercontent.com/yuanyan3060/ArknightsGameResource/main/avatar/${id}.png`;
+// 소장품·토템 그림과 분대 그림은 저장소 안의 폴더가 다르다
+const RELIC_ICON = (n) => `https://raw.githubusercontent.com/ArknightsAssets/ArknightsAssets2/cn/assets/dyn/${/_band_/.test(n) ? `ui/rogueliketopic/topics/${n.match(/^rogue_\d+/)[0]}/init/initreliciconpic` : 'arts/ui/rogueliketopic/itempic'}/${n}.png`;
+const relicImg = (r) => `<span class="ric">${r.img ? `<img src="${RELIC_ICON(r.img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 const PROF = { PIONEER: '뱅가드', WARRIOR: '가드', TANK: '디펜더', SNIPER: '스나이퍼', CASTER: '캐스터', MEDIC: '메딕', SUPPORT: '서포터', SPECIAL: '스페셜리스트' };
 const DMG = { phys: '물리', arts: '마법', true: '트루', heal: '치유 (대미지 없음)' };
 const MAX_CAST_DOTS = 40;
@@ -182,7 +185,7 @@ function renderRogue() {
   const list = pickedRelics();
   $('#rogue-count').textContent = list.length ? `${list.length}개 선택 · 모든 오퍼레이터와 허수아비에 적용` : `계산에 반영되는 항목: ${['relic', 'band', 'totem'].map((k) => [k, t.relics.filter((r) => r.fx && kindOf(r) === k).length]).filter(([, n]) => n).map(([k, n]) => `${KIND[k]} ${n}개`).join(', ')}`;
   $('#rogue-picked').innerHTML = list.map((r) => `<li data-id="${r.id}">
-      <span class="nm" title="${esc(r.usage)}">${relicMark(r)}${esc(r.name)}</span>
+      ${relicImg(r)}<span class="nm" title="${esc(r.usage)}">${relicMark(r)}${esc(r.name)}</span>
       ${r.stack ? `<label>${esc(r.stack.label || '중첩 수')}<input type="number" min="0" max="${r.stack.max}" step="1" value="${state.env.rogue.picks[r.id]}"></label>` : '<span></span>'}
       <button data-del title="해제" aria-label="${esc(r.name)} 해제">×</button>
       <small>${esc(r.usage)}${relicBadges(r)}</small></li>`).join('');
@@ -199,7 +202,7 @@ function renderRelicList() {
   const list = t.relics.filter((r) => (!rpick.kind || kindOf(r) === rpick.kind) && (rpick.all || r.fx || r.partial) && (!rpick.only || picks[r.id] != null) && (!q || r.name.toLowerCase().includes(q) || r.usage.toLowerCase().includes(q)));
   $('#relic-list').innerHTML = list.length ? list.map((r) => `<li class="${picks[r.id] != null ? 'on' : ''}${r.fx ? '' : ' off'}"><label>
       <input type="checkbox" data-id="${r.id}"${picks[r.id] != null ? ' checked' : ''}${r.fx ? '' : ' disabled'}>
-      <strong>${relicMark(r)}${esc(r.name)}${relicBadges(r)}</strong>
+      ${relicImg(r)}<strong>${relicMark(r)}${esc(r.name)}${relicBadges(r)}</strong>
       <small>${esc(r.usage)}</small></label></li>`).join('') : '<li class="hint">조건에 맞는 소장품이 없습니다.</li>';
 }
 
